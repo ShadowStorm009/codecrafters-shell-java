@@ -12,9 +12,6 @@ public class Main {
             if(cmd.equals("exit")){
                 break;
             }
-            else if(cmd.contains("echo ")){
-                System.out.println(cmd.substring(5));
-            }
             else if(cmd.contains("type ")){
                 for(String x : builtIns){
                     if(cmd.substring(5).equals(x)){
@@ -24,6 +21,9 @@ public class Main {
                         System.out.println(cmd.substring(5) + ": command not found");
                     }
                 }
+            }
+            else if(cmd.contains("echo ")){
+                System.out.println(cmd.substring(5));
             }
             else{
                 System.out.println(cmd + ": command not found");
