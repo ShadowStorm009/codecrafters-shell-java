@@ -3,7 +3,7 @@ import java.util.*;
 public class Main {
     public static void main(String[] args) throws Exception {
         // TODO: Uncomment the code below to pass the first stage
-        String[] builtIns = {"type" , "exit" , "echo"}
+        String[] builtIns = {"type" , "exit" , "echo"};
         while(true){
             System.out.print("$ ");
             Scanner sc = new Scanner(System.in);
@@ -18,10 +18,10 @@ public class Main {
             else if(cmd.contains("type ")){
                 for(String x : builtIns){
                     if(cmd.substring(5).equals(x)){
-                        System.out.println(x + "is a shell builtin");
+                        System.out.println(cmd.substring(5) + " " + "is a shell builtin");
                     }
                     else{
-                        System.out.println(x + ": command not found");
+                        System.out.println(cmd.substring(5) + ": command not found");
                     }
                 }
             }
