@@ -12,17 +12,26 @@ public class Main {
             if(cmd.equals("exit")){
                 break;
             }
-            else if(cmd.startsWith("type ")){
-                for(String x : builtIns){
-                    if(cmd.substring(5).equals(x)){
-                        System.out.println(cmd.substring(5) + " " + "is a shell builtin");
+            else if (cmd.startsWith("type ")) {
+                String targetCmd = cmd.substring(5);
+                boolean found = false;
+
+               
+                for (String x : builtIns) {
+                    if (targetCmd.equals(x)) {
+                        found = true;
                         break;
                     }
-                    else{
-                        System.out.println(cmd.substring(5) + ": command not found");
-                    }
+                }
+
+                if (found) {
+                    System.out.println(targetCmd + " is a shell builtin");
+                } else {
+                    System.out.println(targetCmd + ": not found");
                 }
             }
+
+
             else if(cmd.contains("echo ")){
                 System.out.println(cmd.substring(5));
             }
