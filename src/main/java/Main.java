@@ -4,7 +4,7 @@ public class Main {
     public static void main(String[] args) throws Exception {
         // TODO: Uncomment the code below to pass the first stage
         while(true){
-            // System.out.print("$ ");
+            System.out.print("$ ");
             Scanner sc = new Scanner(System.in);
             String cmd = sc.nextLine();
 
@@ -16,7 +16,7 @@ public class Main {
                 System.out.println(cmd.substring(5));
             }
 
-            // System.out.println(cmd + ": command not found");
+            System.out.println(cmd + ": command not found");
         }
         
     }
