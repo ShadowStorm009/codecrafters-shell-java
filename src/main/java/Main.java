@@ -12,7 +12,11 @@ public class Main {
                 break;
             }
 
-            System.out.println(cmd + ": command not found");
+            if(cmd.contains("echo ")){
+                System.out.println(cmd.substring(5));
+            }
+
+            // System.out.println(cmd + ": command not found");
         }
         
     }
