@@ -11,12 +11,12 @@ public class Main {
             if(cmd.equals("exit")){
                 break;
             }
-            
-            if(cmd.contains("echo ")){
+            else if(cmd.contains("echo ")){
                 System.out.println(cmd.substring(5));
             }
-
-            System.out.println(cmd + ": command not found");
+            else{
+                System.out.println(cmd + ": command not found");
+            }
         }
         
     }
