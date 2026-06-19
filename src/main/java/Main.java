@@ -4,7 +4,8 @@ import java.util.*;
 public class Main {
     public static void main(String[] args) throws Exception {
         Scanner sc = new Scanner(System.in);
-        String[] builtIns = {"type" , "exit" , "echo"};
+        // Added "pwd" to the built-in commands list
+        String[] builtIns = {"type" , "exit" , "echo", "pwd"};
         
         while(true){
             System.out.print("$ ");
@@ -30,7 +31,6 @@ public class Main {
                 if (found) {
                     System.out.println(targetCmd + " is a shell builtin");
                 } else {
-                    // Your exact PATH lookup logic
                     String pathEnv = System.getenv("PATH");
                     boolean foundExecutable = false;
 
@@ -54,10 +54,13 @@ public class Main {
             else if(cmd.startsWith("echo ")){
                 System.out.println(cmd.substring(5));
             }
+            // Implementation for the pwd builtin command
+            else if(cmd.equals("pwd")){
+                System.out.println(System.getProperty("user.dir"));
+            }
             else {
-                // Your fallback block: Split the full command string into an array for ProcessBuilder
                 String[] tokens = cmd.split("\\s+");
-                String baseCmd = tokens[0]; // This is the program name (e.g., custom_exe_1234)
+                String baseCmd = tokens[0];
 
                 String pathEnv = System.getenv("PATH");
                 boolean foundExecutable = false;
@@ -75,7 +78,6 @@ public class Main {
 
                 if (foundExecutable) {
                     try {
-                        // Pass the array of tokens directly so Arg #0 matches the command name
                         ProcessBuilder pb = new ProcessBuilder(tokens);
                         pb.inheritIO(); 
                         Process process = pb.start();
