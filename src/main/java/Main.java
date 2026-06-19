@@ -59,12 +59,18 @@ public class Main {
             else if(cmd.equals("pwd")){
                 System.out.println(System.getProperty("user.dir"));
             }
-            // Updated cd block to robustly handle paths and format errors cleanly
+            // Robust absolute/relative handling for cd
             else if(cmd.startsWith("cd ")){
-                String[] parts = cmd.split("\\s+", 2);
-                String targetPath = parts.length > 1 ? parts[1] : "";
-                
-                File directory = new File(System.getProperty("user.dir"), targetPath);
+                String targetPath = cmd.substring(3).trim();
+                File directory;
+
+                // If it starts with a system root '/', treat it as a direct absolute path
+                if (targetPath.startsWith("/")) {
+                    directory = new File(targetPath);
+                } else {
+                    // Otherwise, combine it relative to our tracked working directory
+                    directory = new File(System.getProperty("user.dir"), targetPath);
+                }
                 
                 try {
                     File canonicalDir = directory.getCanonicalFile();
