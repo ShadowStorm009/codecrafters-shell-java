@@ -21,16 +21,17 @@ public class Main {
             String redirectFile = null;
             int redirectIndex = -1;
             boolean isStderrRedirection = false;
-            boolean isAppend = false; // Flag to track if we should append to the file
+            boolean isAppend = false; 
 
             for (int i = 0; i < tokens.size(); i++) {
                 String token = tokens.get(i);
-                if (token.equals(">") || token.equals("1>") || token.equals("2>") || token.equals(">>") || token.equals("1>>")) {
+                if (token.equals(">") || token.equals("1>") || token.equals("2>") || 
+                    token.equals(">>") || token.equals("1>>") || token.equals("2>>")) {
                     if (i + 1 < tokens.size()) {
                         redirectFile = tokens.get(i + 1);
                         redirectIndex = i;
-                        isStderrRedirection = token.equals("2>");
-                        isAppend = token.equals(">>") || token.equals("1>>");
+                        isStderrRedirection = token.equals("2>") || token.equals("2>>");
+                        isAppend = token.equals(">>") || token.equals("1>>") || token.equals("2>>");
                         break;
                     }
                 }
@@ -45,7 +46,6 @@ public class Main {
                     file.getParentFile().mkdirs();
                 }
                 
-                // Open file in append mode if isAppend is true
                 PrintStream fileOut = new PrintStream(new FileOutputStream(file, isAppend));
                 if (isStderrRedirection) {
                     System.setErr(fileOut);
