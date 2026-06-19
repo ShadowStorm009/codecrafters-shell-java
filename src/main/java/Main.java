@@ -20,32 +20,38 @@ public class Main {
             // --- REDIRECTION INTERCEPTION ---
             String redirectFile = null;
             int redirectIndex = -1;
+            boolean isStderrRedirection = false; // Tracks if redirection target is stderr (2>)
 
-            // Scan tokens from left to right to find '>' or '1>'
+            // Scan tokens from left to right to find '>', '1>', or '2>'
             for (int i = 0; i < tokens.size(); i++) {
                 String token = tokens.get(i);
-                if (token.equals(">") || token.equals("1>")) {
+                if (token.equals(">") || token.equals("1>") || token.equals("2>")) {
                     if (i + 1 < tokens.size()) {
                         redirectFile = tokens.get(i + 1);
                         redirectIndex = i;
+                        isStderrRedirection = token.equals("2>");
                         break;
                     }
                 }
             }
 
-            // Save original stdout stream so we can restore it later
+            // Save original output streams so we can safely swap back
             PrintStream originalOut = System.out;
+            PrintStream originalErr = System.err;
 
-            // If redirection was found, slice out the operator and filename from tokens list
+            // If redirection was found, prepare the filesystem path and streams
             if (redirectIndex != -1) {
                 File file = new File(redirectFile);
                 if (file.getParentFile() != null) {
                     file.getParentFile().mkdirs();
                 }
                 
-                // Set up file print stream for builtins
                 PrintStream fileOut = new PrintStream(file);
-                System.setOut(fileOut);
+                if (isStderrRedirection) {
+                    System.setErr(fileOut); // Divert standard error stream
+                } else {
+                    System.setOut(fileOut); // Divert standard output stream
+                }
                 
                 // Remove the redirection operator and filename from token list
                 tokens.remove(redirectIndex + 1);
@@ -56,14 +62,20 @@ public class Main {
             String baseCmd = tokens.get(0);
 
             if (baseCmd.equals("exit")) {
-                if (redirectIndex != -1) System.out.close();
+                if (redirectIndex != -1) {
+                    if (isStderrRedirection) System.err.close(); else System.out.close();
+                }
                 System.setOut(originalOut);
+                System.setErr(originalErr);
                 break;
             } else if (baseCmd.equals("type")) {
                 if (tokens.size() < 2) {
-                    System.out.println("type: missing operand");
-                    if (redirectIndex != -1) System.out.close();
+                    System.err.println("type: missing operand");
+                    if (redirectIndex != -1) {
+                        if (isStderrRedirection) System.err.close(); else System.out.close();
+                    }
                     System.setOut(originalOut);
+                    System.setErr(originalErr);
                     continue;
                 }
                 String targetCmd = tokens.get(1);
@@ -124,10 +136,10 @@ public class Main {
                     if (canonicalDir.exists() && canonicalDir.isDirectory()) {
                         System.setProperty("user.dir", canonicalDir.getAbsolutePath());
                     } else {
-                        System.out.println("cd: " + targetPath + ": No such file or directory");
+                        System.err.println("cd: " + targetPath + ": No such file or directory");
                     }
                 } catch (Exception e) {
-                    System.out.println("cd: " + targetPath + ": No such file or directory");
+                    System.err.println("cd: " + targetPath + ": No such file or directory");
                 }
             } else {
                 String pathEnv = System.getenv("PATH");
@@ -146,7 +158,6 @@ public class Main {
 
                 if (foundExecutable) {
                     try {
-                        // Create a separate command array for running the external program
                         List<String> originalTokens = new ArrayList<>(parseArguments(cmd));
                         if (redirectIndex != -1) {
                             originalTokens.remove(redirectIndex + 1);
@@ -156,9 +167,15 @@ public class Main {
                         ProcessBuilder nativePb = new ProcessBuilder(originalTokens);
                         nativePb.directory(new File(System.getProperty("user.dir")));
                         
-                        // Keep stderr tracking on terminal, route stdout to the requested path
-                        nativePb.redirectError(ProcessBuilder.Redirect.INHERIT);
-                        if (redirectIndex != -1) {
+                        // Handle Stderr Redirection Configuration
+                        if (redirectIndex != -1 && isStderrRedirection) {
+                            nativePb.redirectError(new File(redirectFile));
+                        } else {
+                            nativePb.redirectError(ProcessBuilder.Redirect.INHERIT);
+                        }
+
+                        // Handle Stdout Redirection Configuration
+                        if (redirectIndex != -1 && !isStderrRedirection) {
                             nativePb.redirectOutput(new File(redirectFile));
                         } else {
                             nativePb.redirectOutput(ProcessBuilder.Redirect.INHERIT);
@@ -167,18 +184,19 @@ public class Main {
                         Process process = nativePb.start();
                         process.waitFor();
                     } catch (Exception e) {
-                        System.out.println(baseCmd + ": command not found");
+                        System.err.println(baseCmd + ": command not found");
                     }
                 } else {
-                    System.out.println(baseCmd + ": command not found");
+                    System.err.println(baseCmd + ": command not found");
                 }
             }
 
-            // Always restore standard output stream back to terminal before starting next cycle
+            // Reset streams back to console defaults before starting next loop
             if (redirectIndex != -1) {
-                System.out.close();
+                if (isStderrRedirection) System.err.close(); else System.out.close();
             }
             System.setOut(originalOut);
+            System.setErr(originalErr);
         }
     }
 
