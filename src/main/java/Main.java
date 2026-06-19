@@ -6,7 +6,6 @@ import java.util.*;
 public class Main {
     public static void main(String[] args) throws Exception {
         Scanner sc = new Scanner(System.in);
-        // Added "jobs" to the built-in commands list
         String[] builtIns = {"type", "exit", "echo", "pwd", "cd", "jobs"};
 
         while (true) {
@@ -31,7 +30,7 @@ public class Main {
                     if (i + 1 < tokens.size()) {
                         redirectFile = tokens.get(i + 1);
                         redirectIndex = i;
-                        isStderrRedirection = token.equals("2>");
+                        isStderrRedirection = token.equals("2>") || token.equals("2>>");
                         isAppend = token.equals(">>") || token.equals("1>>") || token.equals("2>>");
                         break;
                     }
@@ -40,6 +39,7 @@ public class Main {
 
             PrintStream originalOut = System.out;
             PrintStream originalErr = System.err;
+            PrintStream fileOut = null;
 
             if (redirectIndex != -1) {
                 File file = new File(redirectFile);
@@ -47,13 +47,14 @@ public class Main {
                     file.getParentFile().mkdirs();
                 }
                 
-                PrintStream fileOut = new PrintStream(new FileOutputStream(file, isAppend));
+                fileOut = new PrintStream(new FileOutputStream(file, isAppend));
                 if (isStderrRedirection) {
                     System.setErr(fileOut);
                 } else {
                     System.setOut(fileOut);
                 }
                 
+                // Remove the redirection operator and filename from the primary token stream
                 tokens.remove(redirectIndex + 1);
                 tokens.remove(redirectIndex);
             }
@@ -62,18 +63,14 @@ public class Main {
             String baseCmd = tokens.get(0);
 
             if (baseCmd.equals("exit")) {
-                if (redirectIndex != -1) {
-                    if (isStderrRedirection) System.err.close(); else System.out.close();
-                }
+                if (fileOut != null) fileOut.close();
                 System.setOut(originalOut);
                 System.setErr(originalErr);
                 break;
             } else if (baseCmd.equals("type")) {
                 if (tokens.size() < 2) {
                     System.err.println("type: missing operand");
-                    if (redirectIndex != -1) {
-                        if (isStderrRedirection) System.err.close(); else System.out.close();
-                    }
+                    if (fileOut != null) fileOut.close();
                     System.setOut(originalOut);
                     System.setErr(originalErr);
                     continue;
@@ -141,12 +138,9 @@ public class Main {
                 } catch (Exception e) {
                     System.err.println("cd: " + targetPath + ": No such file or directory");
                 }
-            } 
-            // Empty implementation for the jobs builtin command
-            else if (baseCmd.equals("jobs")) {
-                // Intentionally left empty per stage instructions
-            } 
-            else {
+            } else if (baseCmd.equals("jobs")) {
+                // Empty implementation per requirements
+            } else {
                 String pathEnv = System.getenv("PATH");
                 boolean foundExecutable = false;
 
@@ -163,15 +157,11 @@ public class Main {
 
                 if (foundExecutable) {
                     try {
-                        List<String> originalTokens = new ArrayList<>(parseArguments(cmd));
-                        if (redirectIndex != -1) {
-                            originalTokens.remove(redirectIndex + 1);
-                            originalTokens.remove(redirectIndex);
-                        }
-
-                        ProcessBuilder nativePb = new ProcessBuilder(originalTokens);
+                        // FIX: Use the clean tokens list directly to avoid token misalignment bugs
+                        ProcessBuilder nativePb = new ProcessBuilder(tokens);
                         nativePb.directory(new File(System.getProperty("user.dir")));
                         
+                        // Explicitly configure file target paths for ProcessBuilder
                         if (redirectIndex != -1 && isStderrRedirection) {
                             nativePb.redirectError(isAppend ? ProcessBuilder.Redirect.appendTo(new File(redirectFile)) : ProcessBuilder.Redirect.to(new File(redirectFile)));
                         } else {
@@ -194,8 +184,10 @@ public class Main {
                 }
             }
 
-            if (redirectIndex != -1) {
-                if (isStderrRedirection) System.err.close(); else System.out.close();
+            // Safely close and flush redirect file streams, then restore terminal defaults
+            if (fileOut != null) {
+                fileOut.flush();
+                fileOut.close();
             }
             System.setOut(originalOut);
             System.setErr(originalErr);
