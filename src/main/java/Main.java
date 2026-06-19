@@ -1,4 +1,5 @@
 import java.io.File;
+import java.io.PrintStream;
 import java.util.*;
 
 public class Main {
@@ -16,13 +17,53 @@ public class Main {
             List<String> tokens = parseArguments(cmd);
             if (tokens.isEmpty()) continue;
 
+            // --- REDIRECTION INTERCEPTION ---
+            String redirectFile = null;
+            int redirectIndex = -1;
+
+            // Scan tokens from left to right to find '>' or '1>'
+            for (int i = 0; i < tokens.size(); i++) {
+                String token = tokens.get(i);
+                if (token.equals(">") || token.equals("1>")) {
+                    if (i + 1 < tokens.size()) {
+                        redirectFile = tokens.get(i + 1);
+                        redirectIndex = i;
+                        break;
+                    }
+                }
+            }
+
+            // Save original stdout stream so we can restore it later
+            PrintStream originalOut = System.out;
+
+            // If redirection was found, slice out the operator and filename from tokens list
+            if (redirectIndex != -1) {
+                File file = new File(redirectFile);
+                if (file.getParentFile() != null) {
+                    file.getParentFile().mkdirs();
+                }
+                
+                // Set up file print stream for builtins
+                PrintStream fileOut = new PrintStream(file);
+                System.setOut(fileOut);
+                
+                // Remove the redirection operator and filename from token list
+                tokens.remove(redirectIndex + 1);
+                tokens.remove(redirectIndex);
+            }
+            // --------------------------------
+
             String baseCmd = tokens.get(0);
 
             if (baseCmd.equals("exit")) {
+                if (redirectIndex != -1) System.out.close();
+                System.setOut(originalOut);
                 break;
             } else if (baseCmd.equals("type")) {
                 if (tokens.size() < 2) {
                     System.out.println("type: missing operand");
+                    if (redirectIndex != -1) System.out.close();
+                    System.setOut(originalOut);
                     continue;
                 }
                 String targetCmd = tokens.get(1);
@@ -91,14 +132,12 @@ public class Main {
             } else {
                 String pathEnv = System.getenv("PATH");
                 boolean foundExecutable = false;
-                String absoluteExePath = "";
 
                 if (pathEnv != null) {
                     String[] directories = pathEnv.split(File.pathSeparator);
                     for (String dir : directories) {
                         File file = new File(dir, baseCmd);
                         if (file.exists() && file.canExecute()) {
-                            absoluteExePath = file.getAbsolutePath();
                             foundExecutable = true;
                             break;
                         }
@@ -107,49 +146,24 @@ public class Main {
 
                 if (foundExecutable) {
                     try {
-                        // FIX: Pass the absolute path to start the process, but keep the original 
-                        // command name inside the arguments list so Arg #0 matches exactly what was typed.
-                        List<String> commandWithArgs = new ArrayList<>(tokens);
-                        commandWithArgs.set(0, absoluteExePath);
-
-                        ProcessBuilder pb = new ProcessBuilder(commandWithArgs);
-                        
-                        // Overwrite Arg #0 in the process environment structure back to the original text
-                        // to handle stricter tester matches, or rely natively on ProcessBuilder execution
-                        pb.command().set(0, absoluteExePath); 
-                        
-                        // We also need to modify ProcessBuilder command array correctly:
-                        // To preserve Arg #0, we use a command array where the first element is the path
-                        // but ensure ProcessBuilder doesn't corrupt what the binary sees.
-                        ProcessBuilder cleanPb = new ProcessBuilder(commandWithArgs);
-                        
-                        // Some systems require executing the absolute path directly while keeping the 
-                        // original command name intact. We can achieve this cleanly by creating the process:
-                        ProcessBuilder finalPb = new ProcessBuilder(commandWithArgs);
-                        
-                        // Let's pass the tokens directly if absolute tracking isn't strictly requested by OS,
-                        // but since CodeCrafters environment handles absolute paths cleanly:
-                        // If we use the tokens list directly, ProcessBuilder resolves it internally.
-                        // Let's just look up the file absolute path but execute it without breaking Arg #0:
-                        
-                        tokens.set(0, absoluteExePath);
-                        ProcessBuilder cleanBuilder = new ProcessBuilder(tokens);
-                        
-                        // Wait, if the tester expects Arg #0 to be "custom_exe_8850", it means the program 
-                        // needs to receive "custom_exe_8850" as its command name argument. 
-                        // In Java, ProcessBuilder uses the first element of the list as BOTH the executable path 
-                        // AND the value of Arg #0. 
-                        
-                        // To set them independently in Java, we can pass the command name via a shell wrapper, 
-                        // or if the executable is in the environment path, we don't need to resolve the 
-                        // absolute path inside tokens at all! ProcessBuilder natively searches the system PATH 
-                        // if we pass the unquoted baseCmd. Let's revert tokens.set(0) and pass the original list.
-                        
+                        // Create a separate command array for running the external program
                         List<String> originalTokens = new ArrayList<>(parseArguments(cmd));
+                        if (redirectIndex != -1) {
+                            originalTokens.remove(redirectIndex + 1);
+                            originalTokens.remove(redirectIndex);
+                        }
+
                         ProcessBuilder nativePb = new ProcessBuilder(originalTokens);
-                        
                         nativePb.directory(new File(System.getProperty("user.dir")));
-                        nativePb.inheritIO();
+                        
+                        // Keep stderr tracking on terminal, route stdout to the requested path
+                        nativePb.redirectError(ProcessBuilder.Redirect.INHERIT);
+                        if (redirectIndex != -1) {
+                            nativePb.redirectOutput(new File(redirectFile));
+                        } else {
+                            nativePb.redirectOutput(ProcessBuilder.Redirect.INHERIT);
+                        }
+                        
                         Process process = nativePb.start();
                         process.waitFor();
                     } catch (Exception e) {
@@ -159,6 +173,12 @@ public class Main {
                     System.out.println(baseCmd + ": command not found");
                 }
             }
+
+            // Always restore standard output stream back to terminal before starting next cycle
+            if (redirectIndex != -1) {
+                System.out.close();
+            }
+            System.setOut(originalOut);
         }
     }
 
