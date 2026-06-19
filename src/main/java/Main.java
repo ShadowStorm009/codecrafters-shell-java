@@ -16,7 +16,7 @@ public class Main {
                 continue;
             }
 
-            // Parse the command line into an array list of tokens respecting quotes
+            // Parse the command line into tokens respecting single and double quotes
             List<String> tokens = parseArguments(cmd);
             if (tokens.isEmpty()) {
                 continue;
@@ -66,7 +66,6 @@ public class Main {
                 }
             }
             else if(baseCmd.equals("echo")){
-                // Join tokens together with single spaces, matching standard shell echo behavior
                 StringBuilder sb = new StringBuilder();
                 for (int i = 1; i < tokens.size(); i++) {
                     sb.append(tokens.get(i));
@@ -137,26 +136,38 @@ public class Main {
         }
     }
 
-    // Custom linear shell string parser handling single quotes and concatenated outputs
+    // Updated parser handling both Single (') and Double (") quoting contexts
     private static List<String> parseArguments(String cmd) {
         List<String> list = new ArrayList<>();
         StringBuilder currentToken = new StringBuilder();
-        boolean inQuotes = false;
-        boolean hasContent = false; // Tracks if an item exists (e.g. empty quotes '')
+        
+        boolean inSingleQuotes = false;
+        boolean inDoubleQuotes = false;
+        boolean hasContent = false; 
 
         for (int i = 0; i < cmd.length(); i++) {
             char c = cmd.charAt(i);
 
-            if (c == '\'') {
-                inQuotes = !inQuotes;
-                hasContent = true; // Signals that we parsed a block, even if empty
-            } else if (Character.isWhitespace(c) && !inQuotes) {
+            // Handle Single Quote state transitions
+            if (c == '\'' && !inDoubleQuotes) {
+                inSingleQuotes = !inSingleQuotes;
+                hasContent = true; 
+            } 
+            // Handle Double Quote state transitions
+            else if (c == '"' && !inSingleQuotes) {
+                inDoubleQuotes = !inDoubleQuotes;
+                hasContent = true;
+            } 
+            // Handle Spaces as argument delimiters (only when unquoted)
+            else if (Character.isWhitespace(c) && !inSingleQuotes && !inDoubleQuotes) {
                 if (currentToken.length() > 0 || hasContent) {
                     list.add(currentToken.toString());
                     currentToken.setLength(0);
                     hasContent = false;
                 }
-            } else {
+            } 
+            // Append all literal content inside the token stream
+            else {
                 currentToken.append(c);
             }
         }
