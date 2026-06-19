@@ -4,7 +4,6 @@ import java.util.*;
 public class Main {
     public static void main(String[] args) throws Exception {
         Scanner sc = new Scanner(System.in);
-        // Added "cd" to the built-in commands list
         String[] builtIns = {"type" , "exit" , "echo", "pwd", "cd"};
         
         while(true){
@@ -57,15 +56,23 @@ public class Main {
             else if(cmd.equals("pwd")){
                 System.out.println(System.getProperty("user.dir"));
             }
-            // Implementation for the cd builtin command (handling absolute paths)
+            // Implementation for the cd builtin (handling both Absolute and Relative paths)
             else if(cmd.startsWith("cd ")){
                 String targetPath = cmd.substring(3).trim();
-                File directory = new File(targetPath);
                 
-                if (directory.exists() && directory.isDirectory()) {
-                    // Update the system property so System.getProperty("user.dir") returns the new path
-                    System.setProperty("user.dir", directory.getAbsolutePath());
-                } else {
+                // Construct the target directory relative to the current working directory
+                File directory = new File(System.getProperty("user.dir"), targetPath);
+                
+                try {
+                    // getCanonicalFile() resolves "." and ".." segments into a clean absolute path
+                    File canonicalDir = directory.getCanonicalFile();
+                    
+                    if (canonicalDir.exists() && canonicalDir.isDirectory()) {
+                        System.setProperty("user.dir", canonicalDir.getAbsolutePath());
+                    } else {
+                        System.out.println("cd: " + targetPath + ": No such file or directory");
+                    }
+                } catch (Exception e) {
                     System.out.println("cd: " + targetPath + ": No such file or directory");
                 }
             }
@@ -83,6 +90,7 @@ public class Main {
                         if (file.exists() && file.canExecute()) {
                             foundExecutable = true;
                             break; 
+                            
                         }
                     }
                 }
@@ -90,10 +98,7 @@ public class Main {
                 if (foundExecutable) {
                     try {
                         ProcessBuilder pb = new ProcessBuilder(tokens);
-                        
-                        // Set the working directory for the external process to match the shell's active directory
                         pb.directory(new File(System.getProperty("user.dir")));
-                        
                         pb.inheritIO(); 
                         Process process = pb.start();
                         process.waitFor();
