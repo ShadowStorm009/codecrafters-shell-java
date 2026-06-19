@@ -1,4 +1,5 @@
 import java.io.File;
+import java.io.FileOutputStream;
 import java.io.PrintStream;
 import java.util.*;
 
@@ -13,47 +14,45 @@ public class Main {
             String cmd = sc.nextLine().trim();
             if (cmd.isEmpty()) continue;
 
-            // Parse the command line into tokens respecting all quote and escape states
             List<String> tokens = parseArguments(cmd);
             if (tokens.isEmpty()) continue;
 
             // --- REDIRECTION INTERCEPTION ---
             String redirectFile = null;
             int redirectIndex = -1;
-            boolean isStderrRedirection = false; // Tracks if redirection target is stderr (2>)
+            boolean isStderrRedirection = false;
+            boolean isAppend = false; // Flag to track if we should append to the file
 
-            // Scan tokens from left to right to find '>', '1>', or '2>'
             for (int i = 0; i < tokens.size(); i++) {
                 String token = tokens.get(i);
-                if (token.equals(">") || token.equals("1>") || token.equals("2>")) {
+                if (token.equals(">") || token.equals("1>") || token.equals("2>") || token.equals(">>") || token.equals("1>>")) {
                     if (i + 1 < tokens.size()) {
                         redirectFile = tokens.get(i + 1);
                         redirectIndex = i;
                         isStderrRedirection = token.equals("2>");
+                        isAppend = token.equals(">>") || token.equals("1>>");
                         break;
                     }
                 }
             }
 
-            // Save original output streams so we can safely swap back
             PrintStream originalOut = System.out;
             PrintStream originalErr = System.err;
 
-            // If redirection was found, prepare the filesystem path and streams
             if (redirectIndex != -1) {
                 File file = new File(redirectFile);
                 if (file.getParentFile() != null) {
                     file.getParentFile().mkdirs();
                 }
                 
-                PrintStream fileOut = new PrintStream(file);
+                // Open file in append mode if isAppend is true
+                PrintStream fileOut = new PrintStream(new FileOutputStream(file, isAppend));
                 if (isStderrRedirection) {
-                    System.setErr(fileOut); // Divert standard error stream
+                    System.setErr(fileOut);
                 } else {
-                    System.setOut(fileOut); // Divert standard output stream
+                    System.setOut(fileOut);
                 }
                 
-                // Remove the redirection operator and filename from token list
                 tokens.remove(redirectIndex + 1);
                 tokens.remove(redirectIndex);
             }
@@ -167,16 +166,14 @@ public class Main {
                         ProcessBuilder nativePb = new ProcessBuilder(originalTokens);
                         nativePb.directory(new File(System.getProperty("user.dir")));
                         
-                        // Handle Stderr Redirection Configuration
                         if (redirectIndex != -1 && isStderrRedirection) {
-                            nativePb.redirectError(new File(redirectFile));
+                            nativePb.redirectError(isAppend ? ProcessBuilder.Redirect.appendTo(new File(redirectFile)) : ProcessBuilder.Redirect.to(new File(redirectFile)));
                         } else {
                             nativePb.redirectError(ProcessBuilder.Redirect.INHERIT);
                         }
 
-                        // Handle Stdout Redirection Configuration
                         if (redirectIndex != -1 && !isStderrRedirection) {
-                            nativePb.redirectOutput(new File(redirectFile));
+                            nativePb.redirectOutput(isAppend ? ProcessBuilder.Redirect.appendTo(new File(redirectFile)) : ProcessBuilder.Redirect.to(new File(redirectFile)));
                         } else {
                             nativePb.redirectOutput(ProcessBuilder.Redirect.INHERIT);
                         }
@@ -191,7 +188,6 @@ public class Main {
                 }
             }
 
-            // Reset streams back to console defaults before starting next loop
             if (redirectIndex != -1) {
                 if (isStderrRedirection) System.err.close(); else System.out.close();
             }
