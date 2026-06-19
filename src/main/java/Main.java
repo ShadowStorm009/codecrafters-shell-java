@@ -15,12 +15,24 @@ public class Main {
             if (cmd.isEmpty()) {
                 continue;
             }
+
+            // Parse the command line into an array list of tokens respecting quotes
+            List<String> tokens = parseArguments(cmd);
+            if (tokens.isEmpty()) {
+                continue;
+            }
             
-            if(cmd.startsWith("exit")){
+            String baseCmd = tokens.get(0);
+            
+            if(baseCmd.equals("exit")){
                 break;
             }
-            else if (cmd.startsWith("type ")) {
-                String targetCmd = cmd.substring(5).trim();
+            else if (baseCmd.equals("type")) {
+                if (tokens.size() < 2) {
+                    System.out.println("type: missing operand");
+                    continue;
+                }
+                String targetCmd = tokens.get(1);
                 boolean found = false;
 
                 for (String x : builtIns) {
@@ -53,26 +65,31 @@ public class Main {
                     }
                 }
             }
-            else if(cmd.startsWith("echo ")){
-                System.out.println(cmd.substring(5));
+            else if(baseCmd.equals("echo")){
+                // Join tokens together with single spaces, matching standard shell echo behavior
+                StringBuilder sb = new StringBuilder();
+                for (int i = 1; i < tokens.size(); i++) {
+                    sb.append(tokens.get(i));
+                    if (i < tokens.size() - 1) {
+                        sb.append(" ");
+                    }
+                }
+                System.out.println(sb.toString());
             }
-            else if(cmd.equals("pwd")){
+            else if(baseCmd.equals("pwd")){
                 System.out.println(System.getProperty("user.dir"));
             }
-            else if(cmd.startsWith("cd ")){
-                String targetPath = cmd.substring(3).trim();
+            else if(baseCmd.equals("cd")){
+                String targetPath = tokens.size() > 1 ? tokens.get(1) : "~";
                 File directory;
 
-                // Handle the ~ tilde character for the home directory expansion
                 if (targetPath.equals("~")) {
                     String homeEnv = System.getenv("HOME");
                     directory = new File(homeEnv != null ? homeEnv : System.getProperty("user.home"));
                 } 
-                // If it's a direct absolute path
                 else if (targetPath.startsWith("/")) {
                     directory = new File(targetPath);
                 } 
-                // Relative path
                 else {
                     directory = new File(System.getProperty("user.dir"), targetPath);
                 }
@@ -89,9 +106,6 @@ public class Main {
                 }
             }
             else {
-                String[] tokens = cmd.split("\\s+");
-                String baseCmd = tokens[0];
-
                 String pathEnv = System.getenv("PATH");
                 boolean foundExecutable = false;
 
@@ -114,12 +128,43 @@ public class Main {
                         Process process = pb.start();
                         process.waitFor();
                     } catch (Exception e) {
-                        System.out.println(cmd + ": command not found");
+                        System.out.println(baseCmd + ": command not found");
                     }
                 } else {
-                    System.out.println(cmd + ": command not found");
+                    System.out.println(baseCmd + ": command not found");
                 }
             }
         }
+    }
+
+    // Custom linear shell string parser handling single quotes and concatenated outputs
+    private static List<String> parseArguments(String cmd) {
+        List<String> list = new ArrayList<>();
+        StringBuilder currentToken = new StringBuilder();
+        boolean inQuotes = false;
+        boolean hasContent = false; // Tracks if an item exists (e.g. empty quotes '')
+
+        for (int i = 0; i < cmd.length(); i++) {
+            char c = cmd.charAt(i);
+
+            if (c == '\'') {
+                inQuotes = !inQuotes;
+                hasContent = true; // Signals that we parsed a block, even if empty
+            } else if (Character.isWhitespace(c) && !inQuotes) {
+                if (currentToken.length() > 0 || hasContent) {
+                    list.add(currentToken.toString());
+                    currentToken.setLength(0);
+                    hasContent = false;
+                }
+            } else {
+                currentToken.append(c);
+            }
+        }
+
+        if (currentToken.length() > 0 || hasContent) {
+            list.add(currentToken.toString());
+        }
+
+        return list;
     }
 }
