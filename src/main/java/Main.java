@@ -91,14 +91,12 @@ public class Main {
             } else {
                 String pathEnv = System.getenv("PATH");
                 boolean foundExecutable = false;
-                String exePath = baseCmd; // Track the absolute path for execution
 
                 if (pathEnv != null) {
                     String[] directories = pathEnv.split(File.pathSeparator);
                     for (String dir : directories) {
                         File file = new File(dir, baseCmd);
                         if (file.exists() && file.canExecute()) {
-                            exePath = file.getAbsolutePath();
                             foundExecutable = true;
                             break;
                         }
@@ -107,8 +105,8 @@ public class Main {
 
                 if (foundExecutable) {
                     try {
-                        // Pass the resolved absolute path to ProcessBuilder to avoid OS-level PATH discrepancies
-                        tokens.set(0, exePath); 
+                        // Pass the original tokens array directly. ProcessBuilder will look up 
+                        // baseCmd in the PATH while keeping Arg #0 exactly as it was typed.
                         ProcessBuilder pb = new ProcessBuilder(tokens);
                         pb.directory(new File(System.getProperty("user.dir")));
                         pb.inheritIO();
@@ -124,30 +122,26 @@ public class Main {
         }
     }
 
-    // A robust parser handling quotes, backslashes, and proper token construction
     private static List<String> parseArguments(String cmd) {
         List<String> list = new ArrayList<>();
         StringBuilder currentToken = new StringBuilder();
         boolean inSingleQuotes = false;
         boolean inDoubleQuotes = false;
         boolean escaped = false;
-        boolean hasContent = false; // Tracks empty strings correctly (e.g. echo "")
+        boolean hasContent = false; 
 
         for (int i = 0; i < cmd.length(); i++) {
             char c = cmd.charAt(i);
 
             if (escaped) {
-                // If previous char was backslash, add current char literally
                 currentToken.append(c);
                 escaped = false;
                 hasContent = true;
             } else if (c == '\\') {
                 if (inSingleQuotes) {
-                    // Backslashes are literal inside single quotes
                     currentToken.append(c);
                     hasContent = true;
                 } else if (inDoubleQuotes) {
-                    // Inside double quotes, only escape specific characters
                     char next = (i + 1 < cmd.length()) ? cmd.charAt(i + 1) : '\0';
                     if (next == '$' || next == '`' || next == '"' || next == '\\' || next == '\n') {
                         escaped = true;
@@ -156,7 +150,6 @@ public class Main {
                         hasContent = true;
                     }
                 } else {
-                    // Outside quotes, always act as an escape character
                     escaped = true;
                 }
             } else if (c == '\'' && !inDoubleQuotes) {
@@ -166,7 +159,6 @@ public class Main {
                 inDoubleQuotes = !inDoubleQuotes;
                 hasContent = true;
             } else if (Character.isWhitespace(c) && !inSingleQuotes && !inDoubleQuotes) {
-                // If we encounter a space outside quotes, complete the current token
                 if (currentToken.length() > 0 || hasContent) {
                     list.add(currentToken.toString());
                     currentToken.setLength(0);
@@ -178,7 +170,6 @@ public class Main {
             }
         }
 
-        // Add the final token if anything is left in the buffer
         if (currentToken.length() > 0 || hasContent) {
             list.add(currentToken.toString());
         }
