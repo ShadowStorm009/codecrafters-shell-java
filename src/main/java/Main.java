@@ -37,7 +37,7 @@ public class Main {
                     if (i + 1 < tokens.size()) {
                         redirectFile = tokens.get(i + 1);
                         redirectIndex = i;
-                        isStderrRedirection = token.equals("2>");
+                        isStderrRedirection = token.equals("2>") || token.equals("2>>");
                         isAppend = token.equals(">>") || token.equals("1>>") || token.equals("2>>");
                         break;
                     }
@@ -61,6 +61,7 @@ public class Main {
                     System.setOut(fileOut);
                 }
                 
+                // Safe Removal: remove file path, then remove operator
                 tokens.remove(redirectIndex + 1);
                 tokens.remove(redirectIndex);
             }
@@ -170,6 +171,7 @@ public class Main {
 
                 if (foundExecutable) {
                     try {
+                        // Pass the already cleaned 'tokens' list directly
                         ProcessBuilder nativePb = new ProcessBuilder(tokens);
                         nativePb.directory(new File(System.getProperty("user.dir")));
                         
@@ -188,10 +190,8 @@ public class Main {
                         Process process = nativePb.start();
                         
                         if (isBackground) {
-                            // Print [JOB_NUMBER] PID out to terminal immediately
                             originalOut.println("[1] " + process.pid());
                         } else {
-                            // Foreground blocks waiting for execution
                             process.waitFor();
                         }
                     } catch (Exception e) {
