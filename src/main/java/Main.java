@@ -4,8 +4,8 @@ import java.util.*;
 public class Main {
     public static void main(String[] args) throws Exception {
         Scanner sc = new Scanner(System.in);
-        // Added "pwd" to the built-in commands list
-        String[] builtIns = {"type" , "exit" , "echo", "pwd"};
+        // Added "cd" to the built-in commands list
+        String[] builtIns = {"type" , "exit" , "echo", "pwd", "cd"};
         
         while(true){
             System.out.print("$ ");
@@ -54,9 +54,20 @@ public class Main {
             else if(cmd.startsWith("echo ")){
                 System.out.println(cmd.substring(5));
             }
-            // Implementation for the pwd builtin command
             else if(cmd.equals("pwd")){
                 System.out.println(System.getProperty("user.dir"));
+            }
+            // Implementation for the cd builtin command (handling absolute paths)
+            else if(cmd.startsWith("cd ")){
+                String targetPath = cmd.substring(3).trim();
+                File directory = new File(targetPath);
+                
+                if (directory.exists() && directory.isDirectory()) {
+                    // Update the system property so System.getProperty("user.dir") returns the new path
+                    System.setProperty("user.dir", directory.getAbsolutePath());
+                } else {
+                    System.out.println("cd: " + targetPath + ": No such file or directory");
+                }
             }
             else {
                 String[] tokens = cmd.split("\\s+");
@@ -79,6 +90,10 @@ public class Main {
                 if (foundExecutable) {
                     try {
                         ProcessBuilder pb = new ProcessBuilder(tokens);
+                        
+                        // Set the working directory for the external process to match the shell's active directory
+                        pb.directory(new File(System.getProperty("user.dir")));
+                        
                         pb.inheritIO(); 
                         Process process = pb.start();
                         process.waitFor();
