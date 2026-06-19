@@ -6,7 +6,8 @@ import java.util.*;
 public class Main {
     public static void main(String[] args) throws Exception {
         Scanner sc = new Scanner(System.in);
-        String[] builtIns = {"type", "exit", "echo", "pwd", "cd"};
+        // Added "jobs" to the built-in commands list
+        String[] builtIns = {"type", "exit", "echo", "pwd", "cd", "jobs"};
 
         while (true) {
             System.out.print("$ ");
@@ -30,7 +31,7 @@ public class Main {
                     if (i + 1 < tokens.size()) {
                         redirectFile = tokens.get(i + 1);
                         redirectIndex = i;
-                        isStderrRedirection = token.equals("2>") || token.equals("2>>");
+                        isStderrRedirection = token.equals("2>");
                         isAppend = token.equals(">>") || token.equals("1>>") || token.equals("2>>");
                         break;
                     }
@@ -140,7 +141,12 @@ public class Main {
                 } catch (Exception e) {
                     System.err.println("cd: " + targetPath + ": No such file or directory");
                 }
-            } else {
+            } 
+            // Empty implementation for the jobs builtin command
+            else if (baseCmd.equals("jobs")) {
+                // Intentionally left empty per stage instructions
+            } 
+            else {
                 String pathEnv = System.getenv("PATH");
                 boolean foundExecutable = false;
 
