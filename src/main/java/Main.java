@@ -59,16 +59,21 @@ public class Main {
             else if(cmd.equals("pwd")){
                 System.out.println(System.getProperty("user.dir"));
             }
-            // Robust absolute/relative handling for cd
             else if(cmd.startsWith("cd ")){
                 String targetPath = cmd.substring(3).trim();
                 File directory;
 
-                // If it starts with a system root '/', treat it as a direct absolute path
-                if (targetPath.startsWith("/")) {
+                // Handle the ~ tilde character for the home directory expansion
+                if (targetPath.equals("~")) {
+                    String homeEnv = System.getenv("HOME");
+                    directory = new File(homeEnv != null ? homeEnv : System.getProperty("user.home"));
+                } 
+                // If it's a direct absolute path
+                else if (targetPath.startsWith("/")) {
                     directory = new File(targetPath);
-                } else {
-                    // Otherwise, combine it relative to our tracked working directory
+                } 
+                // Relative path
+                else {
                     directory = new File(System.getProperty("user.dir"), targetPath);
                 }
                 
