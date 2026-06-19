@@ -91,12 +91,14 @@ public class Main {
             } else {
                 String pathEnv = System.getenv("PATH");
                 boolean foundExecutable = false;
+                String absoluteExePath = "";
 
                 if (pathEnv != null) {
                     String[] directories = pathEnv.split(File.pathSeparator);
                     for (String dir : directories) {
                         File file = new File(dir, baseCmd);
                         if (file.exists() && file.canExecute()) {
+                            absoluteExePath = file.getAbsolutePath();
                             foundExecutable = true;
                             break;
                         }
@@ -105,8 +107,10 @@ public class Main {
 
                 if (foundExecutable) {
                     try {
-                        // Pass the original tokens array directly. ProcessBuilder will look up 
-                        // baseCmd in the PATH while keeping Arg #0 exactly as it was typed.
+                        // Crucial fix: update token 0 to use the resolved absolute path 
+                        // so ProcessBuilder can invoke the program even if its name contains spaces/quotes.
+                        tokens.set(0, absoluteExePath);
+                        
                         ProcessBuilder pb = new ProcessBuilder(tokens);
                         pb.directory(new File(System.getProperty("user.dir")));
                         pb.inheritIO();
