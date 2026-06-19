@@ -8,37 +8,36 @@ public class Main {
         
         while(true){
             System.out.print("$ ");
-            String cmd = sc.nextLine();
+            String cmd = sc.nextLine().trim();
+            if (cmd.isEmpty()) {
+                continue;
+            }
             
             if(cmd.startsWith("exit")){
                 break;
             }
             else if (cmd.startsWith("type ")) {
                 String targetCmd = cmd.substring(5).trim();
-                boolean foundBuiltin = false;
+                boolean found = false;
 
-                // 1. Check if it's a built-in command
                 for (String x : builtIns) {
                     if (targetCmd.equals(x)) {
-                        foundBuiltin = true;
+                        found = true;
                         break;
                     }
                 }
 
-                if (foundBuiltin) {
+                if (found) {
                     System.out.println(targetCmd + " is a shell builtin");
                 } else {
-                    // 2. Search for the executable in the PATH environment variable
+                    // Your exact PATH lookup logic
                     String pathEnv = System.getenv("PATH");
                     boolean foundExecutable = false;
 
                     if (pathEnv != null) {
-                        // Use File.pathSeparator to handle both Linux/macOS (:) and Windows (;)
                         String[] directories = pathEnv.split(File.pathSeparator);
-                        
                         for (String dir : directories) {
                             File file = new File(dir, targetCmd);
-                            // Check if the file exists and is an executable program
                             if (file.exists() && file.canExecute()) {
                                 System.out.println(targetCmd + " is " + file.getAbsolutePath());
                                 foundExecutable = true;
@@ -47,7 +46,6 @@ public class Main {
                         }
                     }
 
-                    // 3. If neither built-in nor executable is found
                     if (!foundExecutable) {
                         System.out.println(targetCmd + ": not found");
                     }
@@ -56,8 +54,38 @@ public class Main {
             else if(cmd.startsWith("echo ")){
                 System.out.println(cmd.substring(5));
             }
-            else{
-                System.out.println(cmd + ": command not found");
+            else {
+                // Your fallback block: Split the full command string into an array for ProcessBuilder
+                String[] tokens = cmd.split("\\s+");
+                String baseCmd = tokens[0]; // This is the program name (e.g., custom_exe_1234)
+
+                String pathEnv = System.getenv("PATH");
+                boolean foundExecutable = false;
+
+                if (pathEnv != null) {
+                    String[] directories = pathEnv.split(File.pathSeparator);
+                    for (String dir : directories) {
+                        File file = new File(dir, baseCmd);
+                        if (file.exists() && file.canExecute()) {
+                            foundExecutable = true;
+                            break; 
+                        }
+                    }
+                }
+
+                if (foundExecutable) {
+                    try {
+                        // Pass the array of tokens directly so Arg #0 matches the command name
+                        ProcessBuilder pb = new ProcessBuilder(tokens);
+                        pb.inheritIO(); 
+                        Process process = pb.start();
+                        process.waitFor();
+                    } catch (Exception e) {
+                        System.out.println(cmd + ": command not found");
+                    }
+                } else {
+                    System.out.println(cmd + ": command not found");
+                }
             }
         }
     }
