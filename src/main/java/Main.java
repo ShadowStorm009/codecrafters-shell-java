@@ -8,6 +8,11 @@ public class Main {
         Scanner sc = new Scanner(System.in);
         String[] builtIns = {"type", "exit", "echo", "pwd", "cd", "jobs"};
 
+        // Variables to track a single running background job
+        boolean hasBackgroundJob = false;
+        long backgroundJobPid = 0;
+        String backgroundJobCmd = "";
+
         while (true) {
             System.out.print("$ ");
             if (!sc.hasNextLine()) break;
@@ -37,7 +42,7 @@ public class Main {
                     if (i + 1 < tokens.size()) {
                         redirectFile = tokens.get(i + 1);
                         redirectIndex = i;
-                        isStderrRedirection = token.equals("2>") || token.equals("2>>");
+                        isStderrRedirection = token.equals("2>");
                         isAppend = token.equals(">>") || token.equals("1>>") || token.equals("2>>");
                         break;
                     }
@@ -153,7 +158,11 @@ public class Main {
                     System.err.println("cd: " + targetPath + ": No such file or directory");
                 }
             } else if (baseCmd.equals("jobs")) {
-                // Empty implementation per stage requirements
+                // Print the single running job if it exists
+                if (hasBackgroundJob) {
+                    // %-24s ensures strict padding requirements (7 chars for "Running" + 17 spaces)
+                    System.out.printf("[1]+  %-24s%s\n", "Running", backgroundJobCmd);
+                }
             } else {
                 String pathEnv = System.getenv("PATH");
                 boolean foundExecutable = false;
@@ -171,26 +180,34 @@ public class Main {
 
                 if (foundExecutable) {
                     try {
-                        // Pass the already cleaned 'tokens' list directly
                         ProcessBuilder nativePb = new ProcessBuilder(tokens);
                         nativePb.directory(new File(System.getProperty("user.dir")));
                         
-                        if (redirectIndex != -1 && isStderrRedirection) {
-                            nativePb.redirectError(isAppend ? ProcessBuilder.Redirect.appendTo(new File(redirectFile)) : ProcessBuilder.Redirect.to(new File(redirectFile)));
+                        if (isBackground) {
+                            nativePb.inheritIO();
                         } else {
-                            nativePb.redirectError(ProcessBuilder.Redirect.INHERIT);
-                        }
+                            if (redirectIndex != -1 && isStderrRedirection) {
+                                nativePb.redirectError(isAppend ? ProcessBuilder.Redirect.appendTo(new File(redirectFile)) : ProcessBuilder.Redirect.to(new File(redirectFile)));
+                            } else {
+                                nativePb.redirectError(ProcessBuilder.Redirect.INHERIT);
+                            }
 
-                        if (redirectIndex != -1 && !isStderrRedirection) {
-                            nativePb.redirectOutput(isAppend ? ProcessBuilder.Redirect.appendTo(new File(redirectFile)) : ProcessBuilder.Redirect.to(new File(redirectFile)));
-                        } else {
-                            nativePb.redirectOutput(ProcessBuilder.Redirect.INHERIT);
+                            if (redirectIndex != -1 && !isStderrRedirection) {
+                                nativePb.redirectOutput(isAppend ? ProcessBuilder.Redirect.appendTo(new File(redirectFile)) : ProcessBuilder.Redirect.to(new File(redirectFile)));
+                            } else {
+                                nativePb.redirectOutput(ProcessBuilder.Redirect.INHERIT);
+                            }
                         }
                         
                         Process process = nativePb.start();
                         
                         if (isBackground) {
                             originalOut.println("[1] " + process.pid());
+                            // Store information about the new background job
+                            hasBackgroundJob = true;
+                            backgroundJobPid = process.pid();
+                            // Re-append the stripped trailing & to the saved command string as expected by the tester
+                            backgroundJobCmd = cmd; 
                         } else {
                             process.waitFor();
                         }
