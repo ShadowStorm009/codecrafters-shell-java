@@ -17,6 +17,13 @@ public class Main {
             List<String> tokens = parseArguments(cmd);
             if (tokens.isEmpty()) continue;
 
+            // Check if the command should run in the background
+            boolean isBackground = false;
+            if (tokens.get(tokens.size() - 1).equals("&")) {
+                isBackground = true;
+                tokens.remove(tokens.size() - 1); // Strip the & token from parameters
+            }
+
             // --- REDIRECTION INTERCEPTION ---
             String redirectFile = null;
             int redirectIndex = -1;
@@ -30,7 +37,7 @@ public class Main {
                     if (i + 1 < tokens.size()) {
                         redirectFile = tokens.get(i + 1);
                         redirectIndex = i;
-                        isStderrRedirection = token.equals("2>") || token.equals("2>>");
+                        isStderrRedirection = token.equals("2>");
                         isAppend = token.equals(">>") || token.equals("1>>") || token.equals("2>>");
                         break;
                     }
@@ -54,11 +61,17 @@ public class Main {
                     System.setOut(fileOut);
                 }
                 
-                // Remove the redirection operator and filename from the primary token stream
                 tokens.remove(redirectIndex + 1);
                 tokens.remove(redirectIndex);
             }
             // --------------------------------
+
+            if (tokens.isEmpty()) {
+                if (fileOut != null) fileOut.close();
+                System.setOut(originalOut);
+                System.setErr(originalErr);
+                continue;
+            }
 
             String baseCmd = tokens.get(0);
 
@@ -139,7 +152,7 @@ public class Main {
                     System.err.println("cd: " + targetPath + ": No such file or directory");
                 }
             } else if (baseCmd.equals("jobs")) {
-                // Empty implementation per requirements
+                // Empty implementation per stage requirements
             } else {
                 String pathEnv = System.getenv("PATH");
                 boolean foundExecutable = false;
@@ -157,11 +170,9 @@ public class Main {
 
                 if (foundExecutable) {
                     try {
-                        // FIX: Use the clean tokens list directly to avoid token misalignment bugs
                         ProcessBuilder nativePb = new ProcessBuilder(tokens);
                         nativePb.directory(new File(System.getProperty("user.dir")));
                         
-                        // Explicitly configure file target paths for ProcessBuilder
                         if (redirectIndex != -1 && isStderrRedirection) {
                             nativePb.redirectError(isAppend ? ProcessBuilder.Redirect.appendTo(new File(redirectFile)) : ProcessBuilder.Redirect.to(new File(redirectFile)));
                         } else {
@@ -175,7 +186,14 @@ public class Main {
                         }
                         
                         Process process = nativePb.start();
-                        process.waitFor();
+                        
+                        if (isBackground) {
+                            // Print [JOB_NUMBER] PID out to terminal immediately
+                            originalOut.println("[1] " + process.pid());
+                        } else {
+                            // Foreground blocks waiting for execution
+                            process.waitFor();
+                        }
                     } catch (Exception e) {
                         System.err.println(baseCmd + ": command not found");
                     }
@@ -184,7 +202,6 @@ public class Main {
                 }
             }
 
-            // Safely close and flush redirect file streams, then restore terminal defaults
             if (fileOut != null) {
                 fileOut.flush();
                 fileOut.close();
