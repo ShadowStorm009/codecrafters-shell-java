@@ -8,6 +8,9 @@ public class Main {
         
         while(true){
             System.out.print("$ ");
+            if (!sc.hasNextLine()) {
+                break;
+            }
             String cmd = sc.nextLine().trim();
             if (cmd.isEmpty()) {
                 continue;
@@ -56,17 +59,15 @@ public class Main {
             else if(cmd.equals("pwd")){
                 System.out.println(System.getProperty("user.dir"));
             }
-            // Implementation for the cd builtin (handling both Absolute and Relative paths)
+            // Updated cd block to robustly handle paths and format errors cleanly
             else if(cmd.startsWith("cd ")){
-                String targetPath = cmd.substring(3).trim();
+                String[] parts = cmd.split("\\s+", 2);
+                String targetPath = parts.length > 1 ? parts[1] : "";
                 
-                // Construct the target directory relative to the current working directory
                 File directory = new File(System.getProperty("user.dir"), targetPath);
                 
                 try {
-                    // getCanonicalFile() resolves "." and ".." segments into a clean absolute path
                     File canonicalDir = directory.getCanonicalFile();
-                    
                     if (canonicalDir.exists() && canonicalDir.isDirectory()) {
                         System.setProperty("user.dir", canonicalDir.getAbsolutePath());
                     } else {
@@ -90,7 +91,6 @@ public class Main {
                         if (file.exists() && file.canExecute()) {
                             foundExecutable = true;
                             break; 
-                            
                         }
                     }
                 }
