@@ -8,9 +8,11 @@ public class Main {
         Scanner sc = new Scanner(System.in);
         String[] builtIns = {"type", "exit", "echo", "pwd", "cd", "jobs"};
 
-        // Linear parallel lists to track background jobs and their live OS processes side-by-side
-        List<String> backgroundJobs = new ArrayList<>();
-        List<Process> bgProcesses = new ArrayList<>();
+        // Linear lists tracking background properties side-by-side
+        List<Integer> backgroundJobIds = new ArrayList<>(); // Stable unique numbers (e.g., 1, 2, 3...)
+        List<String> backgroundJobs = new ArrayList<>();     // Raw original commands
+        List<Process> bgProcesses = new ArrayList<>();       // Live OS processes
+        int totalJobsCreated = 0;                            // Counter for assigning unique IDs
 
         while (true) {
             System.out.print("$ ");
@@ -160,9 +162,10 @@ public class Main {
                 List<Integer> jobsToRemove = new ArrayList<>();
 
                 for (int i = 0; i < backgroundJobs.size(); i++) {
-                    int jobNum = i + 1;
+                    int jobNum = backgroundJobIds.get(i);
                     char marker = ' ';
                     
+                    // Markers must dynamically evaluate the currently printed view indexes
                     if (i == backgroundJobs.size() - 1) {
                         marker = '+';
                     } else if (i == backgroundJobs.size() - 2) {
@@ -171,10 +174,8 @@ public class Main {
                     
                     Process p = bgProcesses.get(i);
                     if (p.isAlive()) {
-                        // Print running state with trailing user command string intact
                         System.out.printf("[%d]%c  %-24s%s\n", jobNum, marker, "Running", backgroundJobs.get(i));
                     } else {
-                        // Process exited! Determine command display string cleanly without trailing '&'
                         String cleanDisplayCmd = backgroundJobs.get(i);
                         if (cleanDisplayCmd.endsWith(" &")) {
                             cleanDisplayCmd = cleanDisplayCmd.substring(0, cleanDisplayCmd.length() - 2);
@@ -183,13 +184,14 @@ public class Main {
                         }
 
                         System.out.printf("[%d]%c  %-24s%s\n", jobNum, marker, "Done", cleanDisplayCmd);
-                        jobsToRemove.add(i); // Flag index for table cleanup sequence
+                        jobsToRemove.add(i); 
                     }
                 }
 
-                // Reap completed jobs out of the tracking lists backwards to preserve index alignment
+                // Reap completed jobs out of parallel tracking structures
                 for (int idx = jobsToRemove.size() - 1; idx >= 0; idx--) {
                     int removeTarget = jobsToRemove.get(idx);
+                    backgroundJobIds.remove(removeTarget);
                     backgroundJobs.remove(removeTarget);
                     bgProcesses.remove(removeTarget);
                 }
@@ -232,10 +234,10 @@ public class Main {
                         Process process = nativePb.start();
                         
                         if (isBackground) {
-                            int currentJobNumber = backgroundJobs.size() + 1;
-                            originalOut.println("[" + currentJobNumber + "] " + process.pid());
+                            totalJobsCreated++;
+                            originalOut.println("[" + totalJobsCreated + "] " + process.pid());
                             
-                            // Save process state reference along with original command
+                            backgroundJobIds.add(totalJobsCreated);
                             backgroundJobs.add(cmd);
                             bgProcesses.add(process);
                         } else {
@@ -249,7 +251,6 @@ public class Main {
                 }
             }
 
-            // Clean up files and restore standard output targets safely
             System.setOut(originalOut);
             System.setErr(originalErr);
             if (fileOut != null) {
