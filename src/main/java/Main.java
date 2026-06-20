@@ -40,7 +40,7 @@ public class Main {
                     if (i + 1 < tokens.size()) {
                         redirectFile = tokens.get(i + 1);
                         redirectIndex = i;
-                        isStderrRedirection = token.equals("2>");
+                        isStderrRedirection = token.equals("2>") || token.equals("2>>"); // FIXED HERE
                         isAppend = token.equals(">>") || token.equals("1>>") || token.equals("2>>");
                         break;
                     }
@@ -156,18 +156,16 @@ public class Main {
                     System.err.println("cd: " + targetPath + ": No such file or directory");
                 }
             } else if (baseCmd.equals("jobs")) {
-                // Loop sequentially to print all background jobs in order of assignment
                 for (int i = 0; i < backgroundJobs.size(); i++) {
                     int jobNum = i + 1;
                     char marker = ' ';
                     
                     if (i == backgroundJobs.size() - 1) {
-                        marker = '+'; // Most recent job
+                        marker = '+';
                     } else if (i == backgroundJobs.size() - 2) {
-                        marker = '-'; // Second most recent job
+                        marker = '-';
                     }
                     
-                    // Padded string to meet precise 24 character formatting target
                     System.out.printf("[%d]%c  %-24s%s\n", jobNum, marker, "Running", backgroundJobs.get(i));
                 }
             } else {
@@ -211,7 +209,6 @@ public class Main {
                         if (isBackground) {
                             int currentJobNumber = backgroundJobs.size() + 1;
                             originalOut.println("[" + currentJobNumber + "] " + process.pid());
-                            // Store the raw user command in order
                             backgroundJobs.add(cmd);
                         } else {
                             process.waitFor();
