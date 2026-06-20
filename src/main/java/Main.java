@@ -8,13 +8,16 @@ public class Main {
         Scanner sc = new Scanner(System.in);
         String[] builtIns = {"type", "exit", "echo", "pwd", "cd", "jobs"};
 
-        // Linear lists tracking background properties side-by-side
-        List<Integer> backgroundJobIds = new ArrayList<>(); // Stable unique numbers (e.g., 1, 2, 3...)
-        List<String> backgroundJobs = new ArrayList<>();     // Raw original commands
-        List<Process> bgProcesses = new ArrayList<>();       // Live OS processes
-        int totalJobsCreated = 0;                            // Counter for assigning unique IDs
+        // Parallel lists tracking background properties side-by-side
+        List<Integer> backgroundJobIds = new ArrayList<>(); 
+        List<String> backgroundJobs = new ArrayList<>();     
+        List<Process> bgProcesses = new ArrayList<>();       
+        int totalJobsCreated = 0;                            
 
         while (true) {
+            // FIX: Automatically check and reap completed jobs before printing the next prompt
+            reapBackgroundJobs(backgroundJobIds, backgroundJobs, bgProcesses);
+
             System.out.print("$ ");
             if (!sc.hasNextLine()) break;
             String cmd = sc.nextLine().trim();
@@ -159,41 +162,18 @@ public class Main {
                     System.err.println("cd: " + targetPath + ": No such file or directory");
                 }
             } else if (baseCmd.equals("jobs")) {
-                List<Integer> jobsToRemove = new ArrayList<>();
+                // FIX: Reap any freshly completed jobs right before listing out remaining active ones
+                reapBackgroundJobs(backgroundJobIds, backgroundJobs, bgProcesses);
 
                 for (int i = 0; i < backgroundJobs.size(); i++) {
                     int jobNum = backgroundJobIds.get(i);
                     char marker = ' ';
-                    
-                    // Markers must dynamically evaluate the currently printed view indexes
                     if (i == backgroundJobs.size() - 1) {
                         marker = '+';
                     } else if (i == backgroundJobs.size() - 2) {
                         marker = '-';
                     }
-                    
-                    Process p = bgProcesses.get(i);
-                    if (p.isAlive()) {
-                        System.out.printf("[%d]%c  %-24s%s\n", jobNum, marker, "Running", backgroundJobs.get(i));
-                    } else {
-                        String cleanDisplayCmd = backgroundJobs.get(i);
-                        if (cleanDisplayCmd.endsWith(" &")) {
-                            cleanDisplayCmd = cleanDisplayCmd.substring(0, cleanDisplayCmd.length() - 2);
-                        } else if (cleanDisplayCmd.endsWith("&")) {
-                            cleanDisplayCmd = cleanDisplayCmd.substring(0, cleanDisplayCmd.length() - 1);
-                        }
-
-                        System.out.printf("[%d]%c  %-24s%s\n", jobNum, marker, "Done", cleanDisplayCmd);
-                        jobsToRemove.add(i); 
-                    }
-                }
-
-                // Reap completed jobs out of parallel tracking structures
-                for (int idx = jobsToRemove.size() - 1; idx >= 0; idx--) {
-                    int removeTarget = jobsToRemove.get(idx);
-                    backgroundJobIds.remove(removeTarget);
-                    backgroundJobs.remove(removeTarget);
-                    bgProcesses.remove(removeTarget);
+                    System.out.printf("[%d]%c  %-24s%s\n", jobNum, marker, "Running", backgroundJobs.get(i));
                 }
             } else {
                 String pathEnv = System.getenv("PATH");
@@ -257,6 +237,44 @@ public class Main {
                 fileOut.flush();
                 fileOut.close();
             }
+        }
+    }
+
+    // Reusable core reaping method handling process completion scans, dynamic prints, and extraction
+    private static void reapBackgroundJobs(List<Integer> backgroundJobIds, List<String> backgroundJobs, List<Process> bgProcesses) {
+        List<Integer> jobsToRemove = new ArrayList<>();
+
+        for (int i = 0; i < backgroundJobs.size(); i++) {
+            Process p = bgProcesses.get(i);
+            
+            // Check if process has terminated asynchronously
+            if (!p.isAlive()) {
+                int jobNum = backgroundJobIds.get(i);
+                char marker = ' ';
+                if (i == backgroundJobs.size() - 1) {
+                    marker = '+';
+                } else if (i == backgroundJobs.size() - 2) {
+                    marker = '-';
+                }
+
+                String cleanDisplayCmd = backgroundJobs.get(i);
+                if (cleanDisplayCmd.endsWith(" &")) {
+                    cleanDisplayCmd = cleanDisplayCmd.substring(0, cleanDisplayCmd.length() - 2);
+                } else if (cleanDisplayCmd.endsWith("&")) {
+                    cleanDisplayCmd = cleanDisplayCmd.substring(0, cleanDisplayCmd.length() - 1);
+                }
+
+                System.out.printf("[%d]%c  %-24s%s\n", jobNum, marker, "Done", cleanDisplayCmd);
+                jobsToRemove.add(i); 
+            }
+        }
+
+        // Drop entries backwards to protect indices
+        for (int idx = jobsToRemove.size() - 1; idx >= 0; idx--) {
+            int removeTarget = jobsToRemove.get(idx);
+            backgroundJobIds.remove(removeTarget);
+            backgroundJobs.remove(removeTarget);
+            bgProcesses.remove(removeTarget);
         }
     }
 
