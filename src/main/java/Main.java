@@ -8,9 +8,8 @@ public class Main {
         Scanner sc = new Scanner(System.in);
         String[] builtIns = {"type", "exit", "echo", "pwd", "cd", "jobs"};
 
-        boolean hasBackgroundJob = false;
-        long backgroundJobPid = 0;
-        String backgroundJobCmd = "";
+        // Tracks full command strings for all background processes sequentially
+        List<String> backgroundJobs = new ArrayList<>();
 
         while (true) {
             System.out.print("$ ");
@@ -41,7 +40,7 @@ public class Main {
                     if (i + 1 < tokens.size()) {
                         redirectFile = tokens.get(i + 1);
                         redirectIndex = i;
-                        isStderrRedirection = token.equals("2>") || token.equals("2>>");
+                        isStderrRedirection = token.equals("2>");
                         isAppend = token.equals(">>") || token.equals("1>>") || token.equals("2>>");
                         break;
                     }
@@ -157,8 +156,19 @@ public class Main {
                     System.err.println("cd: " + targetPath + ": No such file or directory");
                 }
             } else if (baseCmd.equals("jobs")) {
-                if (hasBackgroundJob) {
-                    System.out.printf("[1]+  %-24s%s\n", "Running", backgroundJobCmd);
+                // Loop sequentially to print all background jobs in order of assignment
+                for (int i = 0; i < backgroundJobs.size(); i++) {
+                    int jobNum = i + 1;
+                    char marker = ' ';
+                    
+                    if (i == backgroundJobs.size() - 1) {
+                        marker = '+'; // Most recent job
+                    } else if (i == backgroundJobs.size() - 2) {
+                        marker = '-'; // Second most recent job
+                    }
+                    
+                    // Padded string to meet precise 24 character formatting target
+                    System.out.printf("[%d]%c  %-24s%s\n", jobNum, marker, "Running", backgroundJobs.get(i));
                 }
             } else {
                 String pathEnv = System.getenv("PATH");
@@ -199,10 +209,10 @@ public class Main {
                         Process process = nativePb.start();
                         
                         if (isBackground) {
-                            originalOut.println("[1] " + process.pid());
-                            hasBackgroundJob = true;
-                            backgroundJobPid = process.pid();
-                            backgroundJobCmd = cmd; 
+                            int currentJobNumber = backgroundJobs.size() + 1;
+                            originalOut.println("[" + currentJobNumber + "] " + process.pid());
+                            // Store the raw user command in order
+                            backgroundJobs.add(cmd);
                         } else {
                             process.waitFor();
                         }
@@ -214,7 +224,6 @@ public class Main {
                 }
             }
 
-            // CRITICAL FIX: Restore original system streams BEFORE closing file handles
             System.setOut(originalOut);
             System.setErr(originalErr);
             if (fileOut != null) {
