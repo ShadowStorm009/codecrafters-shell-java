@@ -8,8 +8,9 @@ public class Main {
         Scanner sc = new Scanner(System.in);
         String[] builtIns = {"type", "exit", "echo", "pwd", "cd", "jobs"};
 
-        // Tracks full command strings for all background processes sequentially
+        // Linear parallel lists to track background jobs and their live OS processes side-by-side
         List<String> backgroundJobs = new ArrayList<>();
+        List<Process> bgProcesses = new ArrayList<>();
 
         while (true) {
             System.out.print("$ ");
@@ -40,7 +41,7 @@ public class Main {
                     if (i + 1 < tokens.size()) {
                         redirectFile = tokens.get(i + 1);
                         redirectIndex = i;
-                        isStderrRedirection = token.equals("2>") || token.equals("2>>"); // FIXED HERE
+                        isStderrRedirection = token.equals("2>") || token.equals("2>>");
                         isAppend = token.equals(">>") || token.equals("1>>") || token.equals("2>>");
                         break;
                     }
@@ -156,6 +157,8 @@ public class Main {
                     System.err.println("cd: " + targetPath + ": No such file or directory");
                 }
             } else if (baseCmd.equals("jobs")) {
+                List<Integer> jobsToRemove = new ArrayList<>();
+
                 for (int i = 0; i < backgroundJobs.size(); i++) {
                     int jobNum = i + 1;
                     char marker = ' ';
@@ -166,7 +169,29 @@ public class Main {
                         marker = '-';
                     }
                     
-                    System.out.printf("[%d]%c  %-24s%s\n", jobNum, marker, "Running", backgroundJobs.get(i));
+                    Process p = bgProcesses.get(i);
+                    if (p.isAlive()) {
+                        // Print running state with trailing user command string intact
+                        System.out.printf("[%d]%c  %-24s%s\n", jobNum, marker, "Running", backgroundJobs.get(i));
+                    } else {
+                        // Process exited! Determine command display string cleanly without trailing '&'
+                        String cleanDisplayCmd = backgroundJobs.get(i);
+                        if (cleanDisplayCmd.endsWith(" &")) {
+                            cleanDisplayCmd = cleanDisplayCmd.substring(0, cleanDisplayCmd.length() - 2);
+                        } else if (cleanDisplayCmd.endsWith("&")) {
+                            cleanDisplayCmd = cleanDisplayCmd.substring(0, cleanDisplayCmd.length() - 1);
+                        }
+
+                        System.out.printf("[%d]%c  %-24s%s\n", jobNum, marker, "Done", cleanDisplayCmd);
+                        jobsToRemove.add(i); // Flag index for table cleanup sequence
+                    }
+                }
+
+                // Reap completed jobs out of the tracking lists backwards to preserve index alignment
+                for (int idx = jobsToRemove.size() - 1; idx >= 0; idx--) {
+                    int removeTarget = jobsToRemove.get(idx);
+                    backgroundJobs.remove(removeTarget);
+                    bgProcesses.remove(removeTarget);
                 }
             } else {
                 String pathEnv = System.getenv("PATH");
@@ -209,7 +234,10 @@ public class Main {
                         if (isBackground) {
                             int currentJobNumber = backgroundJobs.size() + 1;
                             originalOut.println("[" + currentJobNumber + "] " + process.pid());
+                            
+                            // Save process state reference along with original command
                             backgroundJobs.add(cmd);
+                            bgProcesses.add(process);
                         } else {
                             process.waitFor();
                         }
@@ -221,6 +249,7 @@ public class Main {
                 }
             }
 
+            // Clean up files and restore standard output targets safely
             System.setOut(originalOut);
             System.setErr(originalErr);
             if (fileOut != null) {
