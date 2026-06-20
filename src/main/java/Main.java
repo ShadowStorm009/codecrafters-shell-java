@@ -19,18 +19,17 @@ public class Main {
             System.out.print("$ ");
             if (!sc.hasNextLine()) break;
             String cmd = sc.nextLine().trim();
-            if (cmd.isEmpty()) continue;
+            if (cmd.isEmpty()) {
+                // Reap even on empty inputs before showing the next prompt
+                reapBackgroundJobs(backgroundJobIds, backgroundJobs, bgProcesses, true);
+                continue;
+            }
 
             List<String> tokens = parseArguments(cmd);
-            if (tokens.isEmpty()) continue;
-
-            // --- REAPING INTERCEPTION PASS ---
-            // If the command is explicitly 'jobs', we skip automatic reaping printouts
-            // and let the 'jobs' block handle it in the correct order.
-            if (!tokens.get(0).equals("jobs")) {
+            if (tokens.isEmpty()) {
                 reapBackgroundJobs(backgroundJobIds, backgroundJobs, bgProcesses, true);
+                continue;
             }
-            // ---------------------------------
 
             // Check if the command should run in the background
             boolean isBackground = false;
@@ -86,6 +85,7 @@ public class Main {
                 System.setOut(originalOut);
                 System.setErr(originalErr);
                 if (fileOut != null) fileOut.close();
+                reapBackgroundJobs(backgroundJobIds, backgroundJobs, bgProcesses, true);
                 continue;
             }
 
@@ -102,6 +102,7 @@ public class Main {
                     System.setOut(originalOut);
                     System.setErr(originalErr);
                     if (fileOut != null) fileOut.close();
+                    reapBackgroundJobs(backgroundJobIds, backgroundJobs, bgProcesses, true);
                     continue;
                 }
                 String targetCmd = tokens.get(1);
@@ -168,7 +169,7 @@ public class Main {
                     System.err.println("cd: " + targetPath + ": No such file or directory");
                 }
             } else if (baseCmd.equals("jobs")) {
-                // Run a quiet reaping pass to synchronize states and print out the entire block uniformly
+                // Quietly sync active/exited maps before the list view updates
                 reapBackgroundJobs(backgroundJobIds, backgroundJobs, bgProcesses, false);
 
                 for (int i = 0; i < backgroundJobs.size(); i++) {
@@ -194,7 +195,7 @@ public class Main {
                     }
                 }
 
-                // Completely clear completed tasks out of our lists after layout print wraps up
+                // Clean out completed tasks from arrays after jobs display finishes
                 for (int i = backgroundJobs.size() - 1; i >= 0; i--) {
                     if (!bgProcesses.get(i).isAlive()) {
                         backgroundJobIds.remove(i);
@@ -264,6 +265,12 @@ public class Main {
                 fileOut.flush();
                 fileOut.close();
             }
+
+            // CRITICAL FIX: Automatic prompt reaping occurs here, ensuring command outputs complete first.
+            // We skip this check if the user ran 'jobs' to avoid duplicate output.
+            if (!baseCmd.equals("jobs")) {
+                reapBackgroundJobs(backgroundJobIds, backgroundJobs, bgProcesses, true);
+            }
         }
     }
 
@@ -301,8 +308,6 @@ public class Main {
             }
         }
 
-        // If we are printing on an automatic prompt trigger, clear lists immediately.
-        // Otherwise, the jobs builtin code block itself handles final list extraction tracking.
         if (shouldPrint) {
             for (int idx = jobsToRemove.size() - 1; idx >= 0; idx--) {
                 int removeTarget = jobsToRemove.get(idx);
