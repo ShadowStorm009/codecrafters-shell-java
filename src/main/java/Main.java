@@ -15,7 +15,7 @@ public class Main {
         int totalJobsCreated = 0;                            
 
         while (true) {
-            // FIX: Automatically check and reap completed jobs before printing the next prompt
+            // Automatically check and reap completed jobs silently before printing the next prompt
             reapBackgroundJobs(backgroundJobIds, backgroundJobs, bgProcesses);
 
             System.out.print("$ ");
@@ -162,7 +162,7 @@ public class Main {
                     System.err.println("cd: " + targetPath + ": No such file or directory");
                 }
             } else if (baseCmd.equals("jobs")) {
-                // FIX: Reap any freshly completed jobs right before listing out remaining active ones
+                // Reap completed jobs first to print remaining active jobs seamlessly
                 reapBackgroundJobs(backgroundJobIds, backgroundJobs, bgProcesses);
 
                 for (int i = 0; i < backgroundJobs.size(); i++) {
@@ -240,14 +240,12 @@ public class Main {
         }
     }
 
-    // Reusable core reaping method handling process completion scans, dynamic prints, and extraction
+    // Fixed Reaping Flow: scans jobs first, prints any "Done" states, and safely cleans tracking structures
     private static void reapBackgroundJobs(List<Integer> backgroundJobIds, List<String> backgroundJobs, List<Process> bgProcesses) {
         List<Integer> jobsToRemove = new ArrayList<>();
 
         for (int i = 0; i < backgroundJobs.size(); i++) {
             Process p = bgProcesses.get(i);
-            
-            // Check if process has terminated asynchronously
             if (!p.isAlive()) {
                 int jobNum = backgroundJobIds.get(i);
                 char marker = ' ';
@@ -269,7 +267,6 @@ public class Main {
             }
         }
 
-        // Drop entries backwards to protect indices
         for (int idx = jobsToRemove.size() - 1; idx >= 0; idx--) {
             int removeTarget = jobsToRemove.get(idx);
             backgroundJobIds.remove(removeTarget);
