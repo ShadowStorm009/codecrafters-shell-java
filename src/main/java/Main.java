@@ -8,7 +8,6 @@ public class Main {
         Scanner sc = new Scanner(System.in);
         String[] builtIns = {"type", "exit", "echo", "pwd", "cd", "jobs"};
 
-        // Variables to track a single running background job
         boolean hasBackgroundJob = false;
         long backgroundJobPid = 0;
         String backgroundJobCmd = "";
@@ -42,7 +41,7 @@ public class Main {
                     if (i + 1 < tokens.size()) {
                         redirectFile = tokens.get(i + 1);
                         redirectIndex = i;
-                        isStderrRedirection = token.equals("2>");
+                        isStderrRedirection = token.equals("2>") || token.equals("2>>");
                         isAppend = token.equals(">>") || token.equals("1>>") || token.equals("2>>");
                         break;
                     }
@@ -73,25 +72,25 @@ public class Main {
             // --------------------------------
 
             if (tokens.isEmpty()) {
-                if (fileOut != null) fileOut.close();
                 System.setOut(originalOut);
                 System.setErr(originalErr);
+                if (fileOut != null) fileOut.close();
                 continue;
             }
 
             String baseCmd = tokens.get(0);
 
             if (baseCmd.equals("exit")) {
-                if (fileOut != null) fileOut.close();
                 System.setOut(originalOut);
                 System.setErr(originalErr);
+                if (fileOut != null) fileOut.close();
                 break;
             } else if (baseCmd.equals("type")) {
                 if (tokens.size() < 2) {
                     System.err.println("type: missing operand");
-                    if (fileOut != null) fileOut.close();
                     System.setOut(originalOut);
                     System.setErr(originalErr);
+                    if (fileOut != null) fileOut.close();
                     continue;
                 }
                 String targetCmd = tokens.get(1);
@@ -158,9 +157,7 @@ public class Main {
                     System.err.println("cd: " + targetPath + ": No such file or directory");
                 }
             } else if (baseCmd.equals("jobs")) {
-                // Print the single running job if it exists
                 if (hasBackgroundJob) {
-                    // %-24s ensures strict padding requirements (7 chars for "Running" + 17 spaces)
                     System.out.printf("[1]+  %-24s%s\n", "Running", backgroundJobCmd);
                 }
             } else {
@@ -203,10 +200,8 @@ public class Main {
                         
                         if (isBackground) {
                             originalOut.println("[1] " + process.pid());
-                            // Store information about the new background job
                             hasBackgroundJob = true;
                             backgroundJobPid = process.pid();
-                            // Re-append the stripped trailing & to the saved command string as expected by the tester
                             backgroundJobCmd = cmd; 
                         } else {
                             process.waitFor();
@@ -219,12 +214,13 @@ public class Main {
                 }
             }
 
+            // CRITICAL FIX: Restore original system streams BEFORE closing file handles
+            System.setOut(originalOut);
+            System.setErr(originalErr);
             if (fileOut != null) {
                 fileOut.flush();
                 fileOut.close();
             }
-            System.setOut(originalOut);
-            System.setErr(originalErr);
         }
     }
 
