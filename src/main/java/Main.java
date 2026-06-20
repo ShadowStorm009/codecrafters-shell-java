@@ -13,14 +13,12 @@ public class Main {
         List<Integer> backgroundJobIds = new ArrayList<>(); 
         List<String> backgroundJobs = new ArrayList<>();     
         List<Process> bgProcesses = new ArrayList<>();       
-        int totalJobsCreated = 0;                            
 
         while (true) {
             System.out.print("$ ");
             if (!sc.hasNextLine()) break;
             String cmd = sc.nextLine().trim();
             if (cmd.isEmpty()) {
-                // Reap even on empty inputs before showing the next prompt
                 reapBackgroundJobs(backgroundJobIds, backgroundJobs, bgProcesses, true);
                 continue;
             }
@@ -169,7 +167,6 @@ public class Main {
                     System.err.println("cd: " + targetPath + ": No such file or directory");
                 }
             } else if (baseCmd.equals("jobs")) {
-                // Quietly sync active/exited maps before the list view updates
                 reapBackgroundJobs(backgroundJobIds, backgroundJobs, bgProcesses, false);
 
                 for (int i = 0; i < backgroundJobs.size(); i++) {
@@ -195,7 +192,6 @@ public class Main {
                     }
                 }
 
-                // Clean out completed tasks from arrays after jobs display finishes
                 for (int i = backgroundJobs.size() - 1; i >= 0; i--) {
                     if (!bgProcesses.get(i).isAlive()) {
                         backgroundJobIds.remove(i);
@@ -242,10 +238,21 @@ public class Main {
                         Process process = nativePb.start();
                         
                         if (isBackground) {
-                            totalJobsCreated++;
-                            originalOut.println("[" + totalJobsCreated + "] " + process.pid());
+                            // FIX: Calculate recycled job index dynamically per specifications
+                            int assignedJobNumber = 1;
+                            if (!backgroundJobIds.isEmpty()) {
+                                int maxId = 0;
+                                for (int id : backgroundJobIds) {
+                                    if (id > maxId) {
+                                        maxId = id;
+                                    }
+                                }
+                                assignedJobNumber = maxId + 1;
+                            }
+
+                            originalOut.println("[" + assignedJobNumber + "] " + process.pid());
                             
-                            backgroundJobIds.add(totalJobsCreated);
+                            backgroundJobIds.add(assignedJobNumber);
                             backgroundJobs.add(cmd);
                             bgProcesses.add(process);
                         } else {
@@ -266,8 +273,6 @@ public class Main {
                 fileOut.close();
             }
 
-            // CRITICAL FIX: Automatic prompt reaping occurs here, ensuring command outputs complete first.
-            // We skip this check if the user ran 'jobs' to avoid duplicate output.
             if (!baseCmd.equals("jobs")) {
                 reapBackgroundJobs(backgroundJobIds, backgroundJobs, bgProcesses, true);
             }
