@@ -2,6 +2,7 @@ import java.io.File;
 import java.io.FileOutputStream;
 import java.io.PrintStream;
 import java.util.*;
+import java.util.concurrent.TimeUnit;
 
 public class Main {
     public static void main(String[] args) throws Exception {
@@ -240,12 +241,19 @@ public class Main {
         }
     }
 
-    // Fixed Reaping Flow: scans jobs first, prints any "Done" states, and safely cleans tracking structures
     private static void reapBackgroundJobs(List<Integer> backgroundJobIds, List<String> backgroundJobs, List<Process> bgProcesses) {
         List<Integer> jobsToRemove = new ArrayList<>();
 
         for (int i = 0; i < backgroundJobs.size(); i++) {
             Process p = bgProcesses.get(i);
+            
+            // FIX: Give the OS process table 1 millisecond to synchronize exit status asynchronously
+            try {
+                p.waitFor(1, TimeUnit.MILLISECONDS);
+            } catch (Exception e) {
+                // Ignore interruption
+            }
+
             if (!p.isAlive()) {
                 int jobNum = backgroundJobIds.get(i);
                 char marker = ' ';
