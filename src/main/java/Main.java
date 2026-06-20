@@ -91,91 +91,131 @@ public class Main {
 
             String baseCmd = tokens.get(0);
 
-            // CRITICAL FIX: Look for a pipeline first before falling back to isolated commands
-            int pipeIndex = tokens.indexOf("|");
+            // --- MULTI-COMMAND PIPELINE INTERCEPTION ---
+            boolean hasPipe = tokens.contains("|");
 
-            if (pipeIndex != -1) {
+            if (hasPipe) {
                 try {
-                    List<String> firstCommandTokens = tokens.subList(0, pipeIndex);
-                    List<String> secondCommandTokens = tokens.subList(pipeIndex + 1, tokens.size());
-
-                    String cmd1 = firstCommandTokens.get(0);
-                    String cmd2 = secondCommandTokens.get(0);
-
-                    boolean isBuiltin1 = Arrays.asList(builtIns).contains(cmd1);
-                    boolean isBuiltin2 = Arrays.asList(builtIns).contains(cmd2);
-
-                    // Case 1: Builtin piping to external binary (e.g., echo apple-orange | wc)
-                    if (isBuiltin1 && !isBuiltin2) {
-                        ProcessBuilder pb2 = new ProcessBuilder(secondCommandTokens);
-                        pb2.directory(new File(System.getProperty("user.dir")));
-                        
-                        if (redirectIndex != -1) {
-                            if (isStderrRedirection) {
-                                pb2.redirectError(isAppend ? ProcessBuilder.Redirect.appendTo(new File(redirectFile)) : ProcessBuilder.Redirect.to(new File(redirectFile)));
-                                pb2.redirectOutput(ProcessBuilder.Redirect.INHERIT);
-                            } else {
-                                pb2.redirectOutput(isAppend ? ProcessBuilder.Redirect.appendTo(new File(redirectFile)) : ProcessBuilder.Redirect.to(new File(redirectFile)));
-                                pb2.redirectError(ProcessBuilder.Redirect.INHERIT);
+                    // Split tokens into individual command segments by the "|" delimiter
+                    List<List<String>> commandsTokens = new ArrayList<>();
+                    List<String> currentSegment = new ArrayList<>();
+                    for (String token : tokens) {
+                        if (token.equals("|")) {
+                            if (!currentSegment.isEmpty()) {
+                                commandsTokens.add(new ArrayList<>(currentSegment));
+                                currentSegment.clear();
                             }
                         } else {
-                            pb2.redirectOutput(ProcessBuilder.Redirect.INHERIT);
-                            pb2.redirectError(ProcessBuilder.Redirect.INHERIT);
+                            currentSegment.add(token);
                         }
+                    }
+                    if (!currentSegment.isEmpty()) {
+                        commandsTokens.add(currentSegment);
+                    }
 
-                        Process p2 = pb2.start();
-
-                        // Redirect standard output into the subprocess input stream temporarily
-                        PrintStream originalSystemOut = System.out;
-                        try (PrintStream processInWriter = new PrintStream(p2.getOutputStream())) {
-                            System.setOut(processInWriter);
-                            if (cmd1.equals("echo")) executeEcho(firstCommandTokens);
-                            else if (cmd1.equals("type")) executeType(firstCommandTokens.get(1), builtIns);
-                            else if (cmd1.equals("pwd")) System.out.println(System.getProperty("user.dir"));
-                        } finally {
-                            System.setOut(originalSystemOut);
+                    // Check if any pipeline stage is a shell builtin command
+                    boolean hasBuiltinInPipeline = false;
+                    for (List<String> cmdTokens : commandsTokens) {
+                        if (Arrays.asList(builtIns).contains(cmdTokens.get(0))) {
+                            hasBuiltinInPipeline = true;
+                            break;
                         }
-                        p2.waitFor();
                     }
-                    // Case 2: External binary piping to Builtin (e.g., ls | type exit)
-                    else if (!isBuiltin1 && isBuiltin2) {
-                        ProcessBuilder pb1 = new ProcessBuilder(firstCommandTokens);
-                        pb1.directory(new File(System.getProperty("user.dir")));
-                        pb1.redirectError(ProcessBuilder.Redirect.INHERIT);
-                        
-                        Process p1 = pb1.start();
-                        p1.waitFor();
 
-                        // Execute the builtin segment directly in the parent process shell environment
-                        if (cmd2.equals("type")) executeType(secondCommandTokens.get(1), builtIns);
-                        else if (cmd2.equals("echo")) executeEcho(secondCommandTokens);
-                        else if (cmd2.equals("pwd")) System.out.println(System.getProperty("user.dir"));
-                    }
-                    // Case 3: Both commands are external binaries
-                    else if (!isBuiltin1 && !isBuiltin2) {
-                        ProcessBuilder pb1 = new ProcessBuilder(firstCommandTokens);
-                        ProcessBuilder pb2 = new ProcessBuilder(secondCommandTokens);
+                    // Fallback for pipelines with builtins (handles single piping targets like 'echo msg | wc')
+                    if (hasBuiltinInPipeline && commandsTokens.size() == 2) {
+                        List<String> firstCommandTokens = commandsTokens.get(0);
+                        List<String> secondCommandTokens = commandsTokens.get(1);
+                        String cmd1 = firstCommandTokens.get(0);
+                        String cmd2 = secondCommandTokens.get(0);
+                        boolean isBuiltin1 = Arrays.asList(builtIns).contains(cmd1);
+                        boolean isBuiltin2 = Arrays.asList(builtIns).contains(cmd2);
 
+                        if (isBuiltin1 && !isBuiltin2) {
+                            ProcessBuilder pb2 = new ProcessBuilder(secondCommandTokens);
+                            pb2.directory(new File(System.getProperty("user.dir")));
+                            if (redirectIndex != -1) {
+                                if (isStderrRedirection) {
+                                    pb2.redirectError(isAppend ? ProcessBuilder.Redirect.appendTo(new File(redirectFile)) : ProcessBuilder.Redirect.to(new File(redirectFile)));
+                                    pb2.redirectOutput(ProcessBuilder.Redirect.INHERIT);
+                                } else {
+                                    pb2.redirectOutput(isAppend ? ProcessBuilder.Redirect.appendTo(new File(redirectFile)) : ProcessBuilder.Redirect.to(new File(redirectFile)));
+                                    pb2.redirectError(ProcessBuilder.Redirect.INHERIT);
+                                }
+                            } else {
+                                pb2.redirectOutput(ProcessBuilder.Redirect.INHERIT);
+                                pb2.redirectError(ProcessBuilder.Redirect.INHERIT);
+                            }
+                            Process p2 = pb2.start();
+                            PrintStream originalSystemOut = System.out;
+                            try (PrintStream processInWriter = new PrintStream(p2.getOutputStream())) {
+                                System.setOut(processInWriter);
+                                if (cmd1.equals("echo")) executeEcho(firstCommandTokens);
+                                else if (cmd1.equals("type")) executeType(firstCommandTokens.get(1), builtIns);
+                                else if (cmd1.equals("pwd")) System.out.println(System.getProperty("user.dir"));
+                            } finally {
+                                System.setOut(originalSystemOut);
+                            }
+                            p2.waitFor();
+                        } else if (!isBuiltin1 && isBuiltin2) {
+                            ProcessBuilder pb1 = new ProcessBuilder(firstCommandTokens);
+                            pb1.directory(new File(System.getProperty("user.dir")));
+                            pb1.redirectError(ProcessBuilder.Redirect.INHERIT);
+                            Process p1 = pb1.start();
+                            p1.waitFor();
+                            if (cmd2.equals("type")) executeType(secondCommandTokens.get(1), builtIns);
+                            else if (cmd2.equals("echo")) executeEcho(secondCommandTokens);
+                            else if (cmd2.equals("pwd")) System.out.println(System.getProperty("user.dir"));
+                        }
+                    } else {
+                        // Multi-stage pipeline builder targeting only external operating system binaries
+                        List<ProcessBuilder> builders = new ArrayList<>();
                         File currentWorkingDir = new File(System.getProperty("user.dir"));
-                        pb1.directory(currentWorkingDir);
-                        pb2.directory(currentWorkingDir);
 
-                        if (redirectIndex != -1) {
-                            if (isStderrRedirection) {
-                                pb2.redirectError(isAppend ? ProcessBuilder.Redirect.appendTo(new File(redirectFile)) : ProcessBuilder.Redirect.to(new File(redirectFile)));
-                                pb2.redirectOutput(ProcessBuilder.Redirect.INHERIT);
+                        for (int i = 0; i < commandsTokens.size(); i++) {
+                            ProcessBuilder pb = new ProcessBuilder(commandsTokens.get(i));
+                            pb.directory(currentWorkingDir);
+                            
+                            // Map the final receiving step of the pipeline chain to terminal or redirection configuration
+                            if (i == commandsTokens.size() - 1) {
+                                if (redirectIndex != -1) {
+                                    if (isStderrRedirection) {
+                                        pb.redirectError(isAppend ? ProcessBuilder.Redirect.appendTo(new File(redirectFile)) : ProcessBuilder.Redirect.to(new File(redirectFile)));
+                                        pb.redirectOutput(ProcessBuilder.Redirect.INHERIT);
+                                    } else {
+                                        pb.redirectOutput(isAppend ? ProcessBuilder.Redirect.appendTo(new File(redirectFile)) : ProcessBuilder.Redirect.to(new File(redirectFile)));
+                                        pb.redirectError(ProcessBuilder.Redirect.INHERIT);
+                                    }
+                                } else {
+                                    pb.redirectOutput(ProcessBuilder.Redirect.INHERIT);
+                                    pb.redirectError(ProcessBuilder.Redirect.INHERIT);
+                                }
                             } else {
-                                pb2.redirectOutput(isAppend ? ProcessBuilder.Redirect.appendTo(new File(redirectFile)) : ProcessBuilder.Redirect.to(new File(redirectFile)));
-                                pb2.redirectError(ProcessBuilder.Redirect.INHERIT);
+                                pb.redirectError(ProcessBuilder.Redirect.INHERIT);
                             }
-                        } else {
-                            pb2.redirectOutput(ProcessBuilder.Redirect.INHERIT);
-                            pb2.redirectError(ProcessBuilder.Redirect.INHERIT);
+                            builders.add(pb);
                         }
-                        pb1.redirectError(ProcessBuilder.Redirect.INHERIT);
 
-                        List<Process> pipeline = ProcessBuilder.startPipeline(Arrays.asList(pb1, pb2));
-                        pipeline.get(pipeline.size() - 1).waitFor();
+                        // Start pipeline orchestration concurrently across all processes
+                        List<Process> pipeline = ProcessBuilder.startPipeline(builders);
+                        
+                        if (isBackground) {
+                            int assignedJobNumber = 1;
+                            if (!backgroundJobIds.isEmpty()) {
+                                int maxId = 0;
+                                for (int id : backgroundJobIds) {
+                                    if (id > maxId) maxId = id;
+                                }
+                                assignedJobNumber = maxId + 1;
+                            }
+                            originalOut.println("[" + assignedJobNumber + "] " + pipeline.get(0).pid());
+                            
+                            backgroundJobIds.add(assignedJobNumber);
+                            backgroundJobs.add(cmd);
+                            bgProcesses.add(pipeline.get(pipeline.size() - 1));
+                        } else {
+                            pipeline.get(pipeline.size() - 1).waitFor();
+                        }
                     }
                 } catch (Exception e) {
                     System.err.println(baseCmd + ": command not found");
@@ -202,7 +242,6 @@ public class Main {
             } else if (baseCmd.equals("cd")) {
                 executeCd(tokens);
             } else if (baseCmd.equals("jobs")) {
-                // Quietly sync active/exited maps before the list view updates
                 reapBackgroundJobs(backgroundJobIds, backgroundJobs, bgProcesses, false);
 
                 for (int i = 0; i < backgroundJobs.size(); i++) {
@@ -228,7 +267,6 @@ public class Main {
                     }
                 }
 
-                // Clean out completed tasks from arrays after jobs display finishes
                 for (int i = backgroundJobs.size() - 1; i >= 0; i--) {
                     if (!bgProcesses.get(i).isAlive()) {
                         backgroundJobIds.remove(i);
